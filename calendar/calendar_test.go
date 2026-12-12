@@ -1057,8 +1057,8 @@ func TestConvertRawEvent(t *testing.T) {
 	t.Run("status and availability mapping", func(t *testing.T) {
 		raw := rawEvent{
 			ID:           "test",
-			Status:       3,  // Canceled
-			Availability: 2,  // Tentative
+			Status:       3, // Canceled
+			Availability: 2, // Tentative
 		}
 		e := convertRawEvent(raw)
 		if e.Status != StatusCanceled {
@@ -2122,14 +2122,14 @@ func TestLargeEventSet(t *testing.T) {
 		startStr := start.Format("2006-01-02T15:04:05.000Z")
 		endStr := start.Add(time.Hour).Format("2006-01-02T15:04:05.000Z")
 		events[i] = rawEvent{
-			ID:           string(rune('A'+i%26)) + "-event",
-			Title:        "Event " + string(rune('A'+i%26)),
-			StartDate:    &startStr,
-			EndDate:      &endStr,
-			Calendar:     []string{"Work", "Home", "Family"}[i%3],
-			CalendarID:   []string{"c1", "c2", "c3"}[i%3],
-			Attendees:    []rawAttendee{},
-			Alerts:       []rawAlert{},
+			ID:         string(rune('A'+i%26)) + "-event",
+			Title:      "Event " + string(rune('A'+i%26)),
+			StartDate:  &startStr,
+			EndDate:    &endStr,
+			Calendar:   []string{"Work", "Home", "Family"}[i%3],
+			CalendarID: []string{"c1", "c2", "c3"}[i%3],
+			Attendees:  []rawAttendee{},
+			Alerts:     []rawAlert{},
 		}
 	}
 
@@ -2144,5 +2144,20 @@ func TestLargeEventSet(t *testing.T) {
 	}
 	if len(parsed) != 100 {
 		t.Errorf("parsed %d events, want 100", len(parsed))
+	}
+}
+
+func TestFormatOccurrenceDate(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := formatOccurrenceDate(time.Date(2026, 12, 16, 9, 0, 0, 0, ny))
+	if want := "2026-12-16T14:00:00.000Z"; got != want {
+		t.Errorf("formatOccurrenceDate = %q, want %q", got, want)
+	}
+	// Round-trips through the parser used for bridge output.
+	if back := parseISO8601(got); !back.Equal(time.Date(2026, 12, 16, 14, 0, 0, 0, time.UTC)) {
+		t.Errorf("round trip = %v", back)
 	}
 }

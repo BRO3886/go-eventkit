@@ -10,32 +10,32 @@ import (
 
 // rawEvent is the intermediate JSON representation from the ObjC bridge.
 type rawEvent struct {
-	ID                 string                `json:"id"`
-	Title              string                `json:"title"`
-	StartDate          *string               `json:"startDate"`
-	EndDate            *string               `json:"endDate"`
-	AllDay             bool                  `json:"allDay"`
-	Location           *string               `json:"location"`
-	Notes              *string               `json:"notes"`
-	URL                *string               `json:"url"`
-	ConferenceURL      *string               `json:"conferenceURL"`
-	TravelTime         float64               `json:"travelTime"`
-	SelfStatus         int                   `json:"selfStatus"`
-	Calendar           string                `json:"calendar"`
-	CalendarID         string                `json:"calendarID"`
-	Status             int                   `json:"status"`
-	Availability       int                   `json:"availability"`
-	Organizer          *string               `json:"organizer"`
-	Attendees          []rawAttendee         `json:"attendees"`
-	Recurring          bool                  `json:"recurring"`
-	RecurrenceRules    []rawRecurrenceRule   `json:"recurrenceRules"`
-	IsDetached         bool                  `json:"isDetached"`
-	OccurrenceDate     *string               `json:"occurrenceDate"`
+	ID                 string                 `json:"id"`
+	Title              string                 `json:"title"`
+	StartDate          *string                `json:"startDate"`
+	EndDate            *string                `json:"endDate"`
+	AllDay             bool                   `json:"allDay"`
+	Location           *string                `json:"location"`
+	Notes              *string                `json:"notes"`
+	URL                *string                `json:"url"`
+	ConferenceURL      *string                `json:"conferenceURL"`
+	TravelTime         float64                `json:"travelTime"`
+	SelfStatus         int                    `json:"selfStatus"`
+	Calendar           string                 `json:"calendar"`
+	CalendarID         string                 `json:"calendarID"`
+	Status             int                    `json:"status"`
+	Availability       int                    `json:"availability"`
+	Organizer          *string                `json:"organizer"`
+	Attendees          []rawAttendee          `json:"attendees"`
+	Recurring          bool                   `json:"recurring"`
+	RecurrenceRules    []rawRecurrenceRule    `json:"recurrenceRules"`
+	IsDetached         bool                   `json:"isDetached"`
+	OccurrenceDate     *string                `json:"occurrenceDate"`
 	StructuredLocation *rawStructuredLocation `json:"structuredLocation"`
-	Alerts             []rawAlert            `json:"alerts"`
-	CreatedAt          *string               `json:"createdAt"`
-	ModifiedAt         *string               `json:"modifiedAt"`
-	TimeZone           *string               `json:"timeZone"`
+	Alerts             []rawAlert             `json:"alerts"`
+	CreatedAt          *string                `json:"createdAt"`
+	ModifiedAt         *string                `json:"modifiedAt"`
+	TimeZone           *string                `json:"timeZone"`
 }
 
 type rawAttendee struct {
@@ -58,15 +58,15 @@ type rawCalendar struct {
 }
 
 type rawRecurrenceRule struct {
-	Frequency       int                    `json:"frequency"`
-	Interval        int                    `json:"interval"`
+	Frequency       int                      `json:"frequency"`
+	Interval        int                      `json:"interval"`
 	DaysOfTheWeek   []rawRecurrenceDayOfWeek `json:"daysOfTheWeek,omitempty"`
-	DaysOfTheMonth  []int                  `json:"daysOfTheMonth,omitempty"`
-	MonthsOfTheYear []int                  `json:"monthsOfTheYear,omitempty"`
-	WeeksOfTheYear  []int                  `json:"weeksOfTheYear,omitempty"`
-	DaysOfTheYear   []int                  `json:"daysOfTheYear,omitempty"`
-	SetPositions    []int                  `json:"setPositions,omitempty"`
-	End             *rawRecurrenceEnd      `json:"end,omitempty"`
+	DaysOfTheMonth  []int                    `json:"daysOfTheMonth,omitempty"`
+	MonthsOfTheYear []int                    `json:"monthsOfTheYear,omitempty"`
+	WeeksOfTheYear  []int                    `json:"weeksOfTheYear,omitempty"`
+	DaysOfTheYear   []int                    `json:"daysOfTheYear,omitempty"`
+	SetPositions    []int                    `json:"setPositions,omitempty"`
+	End             *rawRecurrenceEnd        `json:"end,omitempty"`
 }
 
 type rawRecurrenceDayOfWeek struct {
@@ -366,6 +366,22 @@ type createEventJSON struct {
 	StructuredLocation    *structuredLocationJSON `json:"structuredLocation,omitempty"`
 	Attendees             []attendeeInputJSON     `json:"attendees,omitempty"`
 	TravelTime            float64                 `json:"travelTime,omitempty"`
+	Availability          *int                    `json:"availability,omitempty"`
+}
+
+// marshalAvailability validates a writable availability value and returns it
+// as the EKEventAvailability integer the bridge expects.
+func marshalAvailability(a *Availability) (*int, error) {
+	if a == nil {
+		return nil, nil
+	}
+	switch *a {
+	case AvailabilityBusy, AvailabilityFree, AvailabilityTentative, AvailabilityUnavailable:
+		v := int(*a)
+		return &v, nil
+	default:
+		return nil, fmt.Errorf("calendar: invalid availability %d (want busy, free, tentative or unavailable)", int(*a))
+	}
 }
 
 type attendeeInputJSON struct {
@@ -389,15 +405,15 @@ type alertJSON struct {
 }
 
 type recurrenceRuleJSON struct {
-	Frequency       int                        `json:"frequency"`
-	Interval        int                        `json:"interval"`
-	DaysOfTheWeek   []recurrenceDayOfWeekJSON  `json:"daysOfTheWeek,omitempty"`
-	DaysOfTheMonth  []int                      `json:"daysOfTheMonth,omitempty"`
-	MonthsOfTheYear []int                      `json:"monthsOfTheYear,omitempty"`
-	WeeksOfTheYear  []int                      `json:"weeksOfTheYear,omitempty"`
-	DaysOfTheYear   []int                      `json:"daysOfTheYear,omitempty"`
-	SetPositions    []int                      `json:"setPositions,omitempty"`
-	End             *recurrenceEndJSON         `json:"end,omitempty"`
+	Frequency       int                       `json:"frequency"`
+	Interval        int                       `json:"interval"`
+	DaysOfTheWeek   []recurrenceDayOfWeekJSON `json:"daysOfTheWeek,omitempty"`
+	DaysOfTheMonth  []int                     `json:"daysOfTheMonth,omitempty"`
+	MonthsOfTheYear []int                     `json:"monthsOfTheYear,omitempty"`
+	WeeksOfTheYear  []int                     `json:"weeksOfTheYear,omitempty"`
+	DaysOfTheYear   []int                     `json:"daysOfTheYear,omitempty"`
+	SetPositions    []int                     `json:"setPositions,omitempty"`
+	End             *recurrenceEndJSON        `json:"end,omitempty"`
 }
 
 type recurrenceDayOfWeekJSON struct {
@@ -491,6 +507,11 @@ func marshalCreateInput(input CreateEventInput) ([]byte, error) {
 	if input.TravelTime > 0 {
 		j.TravelTime = input.TravelTime.Seconds()
 	}
+	availability, err := marshalAvailability(input.Availability)
+	if err != nil {
+		return nil, err
+	}
+	j.Availability = availability
 
 	return json.Marshal(j)
 }
@@ -572,6 +593,19 @@ func marshalUpdateInput(input UpdateEventInput) ([]byte, error) {
 	if input.TravelTime != nil {
 		m["travelTime"] = input.TravelTime.Seconds()
 	}
+	availability, err := marshalAvailability(input.Availability)
+	if err != nil {
+		return nil, err
+	}
+	if availability != nil {
+		m["availability"] = *availability
+	}
 
 	return json.Marshal(m)
+}
+
+// formatOccurrenceDate renders an occurrence date the way the bridge parses
+// it: UTC with millisecond precision, matching the occurrenceDate it emits.
+func formatOccurrenceDate(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000Z")
 }

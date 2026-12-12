@@ -660,6 +660,24 @@ ek_result_t ek_cal_get_event(const char* event_id) {
     }
 }
 
+// apply_availability sets event.availability ("Show As") after checking the
+// event's calendar supports that value. Returns an error message, or nil.
+static NSString* apply_availability(EKEvent* event, NSNumber* value) {
+    NSInteger a = [value integerValue];
+    if (a < EKEventAvailabilityBusy || a > EKEventAvailabilityUnavailable) {
+        return [NSString stringWithFormat:@"invalid availability %ld", (long)a];
+    }
+    EKCalendarEventAvailabilityMask supported = event.calendar.supportedEventAvailabilities;
+    if (supported == EKCalendarEventAvailabilityNone) {
+        return [NSString stringWithFormat:@"calendar \"%@\" does not support setting availability", event.calendar.title];
+    }
+    if (!(supported & (1 << a))) {
+        return [NSString stringWithFormat:@"calendar \"%@\" does not support that availability", event.calendar.title];
+    }
+    event.availability = (EKEventAvailability)a;
+    return nil;
+}
+
 ek_result_t ek_cal_create_event(const char* json_input) {
     __block ek_result_t res = {NULL, NULL};
     dispatch_sync(get_write_queue(), ^{
@@ -840,6 +858,15 @@ ek_result_t ek_cal_create_event(const char* json_input) {
                 set_travel_time_for_event(event, [input[@"travelTime"] doubleValue]);
             }
 
+            // Availability ("Show As"); the calendar must support the value.
+            if (input[@"availability"] && input[@"availability"] != [NSNull null]) {
+                NSString* availErr = apply_availability(event, input[@"availability"]);
+                if (availErr) {
+                    res.error = strdup([availErr UTF8String]);
+                    return;
+                }
+            }
+
             // Attendees (private API). Fail loudly if requested but unsupported
             // so the caller doesn't silently save an event without invitees.
             if (input[@"attendees"] && input[@"attendees"] != [NSNull null]) {
@@ -866,7 +893,65 @@ ek_result_t ek_cal_create_event(const char* json_input) {
     return res;
 }
 
-ek_result_t ek_cal_update_event(const char* event_id, const char* json_input, int span) {
+// series_id strips the "/RID=<unix time>" suffix EventKit gives a detached
+// occurrence's identifier, leaving the ID every occurrence of the series shares.
+static NSString* series_id(NSString* eid) {
+    NSRange r = [eid rangeOfString:@"/RID="];
+    return r.location == NSNotFound ? eid : [eid substringToIndex:r.location];
+}
+
+// find_occurrence returns the instance of a recurring event whose original
+// start (occurrenceDate) matches occ. eventWithIdentifier: always resolves to
+// the series' first occurrence, so writes aimed at a later occurrence must
+// look the instance up from a date-range fetch instead. Detached occurrences
+// keep their original occurrenceDate but are fetched at their current start,
+// so the search widens from a week to a year either side before giving up.
+// eid may be the series ID or any detached occurrence's ID.
+static EKEvent* find_occurrence_within(EKEventStore* store, EKCalendar* cal, NSString* series,
+                                       NSDate* occ, NSTimeInterval radius) {
+    NSPredicate* predicate = [store predicateForEventsWithStartDate:[occ dateByAddingTimeInterval:-radius]
+                                                           endDate:[occ dateByAddingTimeInterval:radius]
+                                                         calendars:@[cal]];
+    for (EKEvent* e in [store eventsMatchingPredicate:predicate]) {
+        if (![series_id(e.eventIdentifier) isEqualToString:series]) continue;
+        NSDate* od = e.occurrenceDate ?: e.startDate;
+        if (fabs([od timeIntervalSinceDate:occ]) < 1.0) return e;
+    }
+    return nil;
+}
+
+static EKEvent* find_occurrence(EKEventStore* store, NSString* eid, NSDate* occ) {
+    if (!occ) return nil;
+    EKEvent* master = find_event_by_id(store, eid);
+    if (!master) return nil;
+    NSString* series = series_id(eid);
+    NSTimeInterval day = 24 * 60 * 60;
+    return find_occurrence_within(store, master.calendar, series, occ, 7 * day)
+        ?: find_occurrence_within(store, master.calendar, series, occ, 366 * day);
+}
+
+// lookup_event resolves an event by identifier, or a single occurrence of it
+// when occurrence_date is non-NULL. Sets *err on failure.
+static EKEvent* lookup_event(EKEventStore* store, const char* event_id, const char* occurrence_date, char** err) {
+    NSString* eid = [NSString stringWithUTF8String:event_id];
+    if (!occurrence_date) {
+        EKEvent* event = find_event_by_id(store, eid);
+        if (!event) *err = strdup([[NSString stringWithFormat:@"event not found: %s", event_id] UTF8String]);
+        return event;
+    }
+    NSDate* occ = parse_iso_date(occurrence_date);
+    if (!occ) {
+        *err = strdup([[NSString stringWithFormat:@"invalid occurrence date: %s", occurrence_date] UTF8String]);
+        return nil;
+    }
+    EKEvent* event = find_occurrence(store, eid, occ);
+    if (!event) {
+        *err = strdup([[NSString stringWithFormat:@"occurrence not found: %s at %s", event_id, occurrence_date] UTF8String]);
+    }
+    return event;
+}
+
+ek_result_t ek_cal_update_event(const char* event_id, const char* occurrence_date, const char* json_input, int span) {
     __block ek_result_t res = {NULL, NULL};
     dispatch_sync(get_write_queue(), ^{
         @autoreleasepool {
@@ -876,13 +961,8 @@ ek_result_t ek_cal_update_event(const char* event_id, const char* json_input, in
             }
 
             EKEventStore* store = get_store();
-            NSString* eid = [NSString stringWithUTF8String:event_id];
-
-            EKEvent* event = find_event_by_id(store, eid);
-            if (!event) {
-                res.error = strdup([[NSString stringWithFormat:@"event not found: %s", event_id] UTF8String]);
-                return;
-            }
+            EKEvent* event = lookup_event(store, event_id, occurrence_date, &res.error);
+            if (!event) return;
 
             // Parse JSON input.
             NSData* data = [NSData dataWithBytes:json_input length:strlen(json_input)];
@@ -1061,6 +1141,16 @@ ek_result_t ek_cal_update_event(const char* event_id, const char* json_input, in
             // Travel time (private API; no-op if unavailable).
             if (input[@"travelTime"] != nil && input[@"travelTime"] != [NSNull null]) {
                 set_travel_time_for_event(event, [input[@"travelTime"] doubleValue]);
+            }
+
+            // Availability ("Show As"); checked against the event's (possibly
+            // just-moved) calendar.
+            if (input[@"availability"] != nil && input[@"availability"] != [NSNull null]) {
+                NSString* availErr = apply_availability(event, input[@"availability"]);
+                if (availErr) {
+                    res.error = strdup([availErr UTF8String]);
+                    return;
+                }
             }
 
             // Attendees (private API). Adds to the existing attendee list.
@@ -1346,7 +1436,7 @@ ek_result_t ek_cal_delete_events(const char* json_ids, int span) {
     return res;
 }
 
-ek_result_t ek_cal_delete_event(const char* event_id, int span) {
+ek_result_t ek_cal_delete_event(const char* event_id, const char* occurrence_date, int span) {
     __block ek_result_t res = {NULL, NULL};
     dispatch_sync(get_write_queue(), ^{
         @autoreleasepool {
@@ -1356,13 +1446,8 @@ ek_result_t ek_cal_delete_event(const char* event_id, int span) {
             }
 
             EKEventStore* store = get_store();
-            NSString* eid = [NSString stringWithUTF8String:event_id];
-
-            EKEvent* event = find_event_by_id(store, eid);
-            if (!event) {
-                res.error = strdup([[NSString stringWithFormat:@"event not found: %s", event_id] UTF8String]);
-                return;
-            }
+            EKEvent* event = lookup_event(store, event_id, occurrence_date, &res.error);
+            if (!event) return;
 
             EKSpan ekSpan = (span == 1) ? EKSpanFutureEvents : EKSpanThisEvent;
             NSError* removeError = nil;
@@ -1371,6 +1456,17 @@ ek_result_t ek_cal_delete_event(const char* event_id, int span) {
                 res.error = strdup([[NSString stringWithFormat:@"failed to delete event: %@",
                     removeError.localizedDescription] UTF8String]);
                 return;
+            }
+
+            // EventKit can report success without removing anything (seen on
+            // detached occurrences), so confirm the occurrence is really gone.
+            if (occurrence_date) {
+                NSString* eid = [NSString stringWithUTF8String:event_id];
+                if (find_occurrence(store, eid, parse_iso_date(occurrence_date))) {
+                    res.error = strdup([[NSString stringWithFormat:@"delete reported success but occurrence %s at %s is still present",
+                        event_id, occurrence_date] UTF8String]);
+                    return;
+                }
             }
 
             res.result = strdup("ok");
