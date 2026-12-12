@@ -121,7 +121,11 @@ func main() {
 	check("nest completed child by ID prefix", err == nil && r.ParentID == parent.ID, fmt.Sprintf("err=%v parentID=%q", err, parentIDOf(r)))
 	check("store: child A under parent", storeParent(testList, "child A") == prefix+"parent", storeParent(testList, "child A"))
 	check("store: child B under parent", storeParent(testList, "child B") == prefix+"parent", storeParent(testList, "child B"))
-	check("store: CloudKit parent identifier set", storeCKParentSet(testList, "child A"), "ZCKPARENTREMINDERIDENTIFIER is empty")
+	if storeUploaded(testList, "child A") {
+		check("store: CloudKit parent identifier set", storeCKParentSet(testList, "child A"), "ZCKPARENTREMINDERIDENTIFIER is empty")
+	} else {
+		log.Printf("SKIP: store: CloudKit parent identifier: child A not uploaded to iCloud yet")
+	}
 	check("fresh process reads parentID", freshParent(childA.ID) == parent.ID, freshParent(childA.ID))
 	r, err = setParent(childA, parent.ID)
 	check("repeat the same parent is a no-op", err == nil && r.ParentID == parent.ID, fmt.Sprintf("err=%v parentID=%q", err, parentIDOf(r)))
@@ -221,6 +225,14 @@ func storeParent(list, title string) string {
 
 func storeCKParentSet(list, title string) bool {
 	q := fmt.Sprintf(`select coalesce(c.ZCKPARENTREMINDERIDENTIFIER, '') != '' `+childRow, list, prefix+title)
+	return storeQuery(q) == "1"
+}
+
+// storeUploaded reports whether iCloud has synced the named reminder. The
+// CloudKit parent identifier is filled in at upload time, so it can't be
+// checked before then.
+func storeUploaded(list, title string) bool {
+	q := fmt.Sprintf(`select coalesce(length(c.ZCKSERVERRECORDDATA), 0) > 0 `+childRow, list, prefix+title)
 	return storeQuery(q) == "1"
 }
 
