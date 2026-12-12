@@ -319,7 +319,7 @@ func setDueDate(m map[string]any, t time.Time, allDay bool) {
 func parseAmbiguousID(prefix, jsonStr string) error {
 	candidates, err := parseRemindersJSON(jsonStr)
 	if err != nil {
-		return err
+		return fmt.Errorf("parsing candidates for ambiguous ID prefix %q: %w", prefix, err)
 	}
 	return &AmbiguousIDError{Prefix: prefix, Candidates: candidates}
 }
