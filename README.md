@@ -273,7 +273,7 @@ import "github.com/BRO3886/go-eventkit/reminders"
 | `New() (*Client, error)`                       | Create client, request TCC access     |
 | `Lists() ([]List, error)`                      | List all reminder lists               |
 | `Reminders(...ListOption) ([]Reminder, error)` | Query reminders with filters          |
-| `Reminder(id) (*Reminder, error)`              | Get single reminder by ID or prefix   |
+| `Reminder(id) (*Reminder, error)`              | Get single reminder by ID or unique prefix (`*AmbiguousIDError` if several match) |
 | `CreateReminder(input) (*Reminder, error)`     | Create a new reminder                 |
 | `UpdateReminder(id, input) (*Reminder, error)` | Update an existing reminder           |
 | `DeleteReminder(id) error`                     | Delete a reminder                     |
@@ -286,6 +286,12 @@ import "github.com/BRO3886/go-eventkit/reminders"
 | `WatchChanges(ctx) (<-chan struct{}, error)`    | Subscribe to database changes         |
 
 **Filter options:** `WithList(name)`, `WithListID(id)`, `WithCompleted(bool)`, `WithSearch(query)`, `WithDueBefore(time)`, `WithDueAfter(time)`
+
+**All-day due dates:** `Reminder.DueDateAllDay` reports a due date with no time of day. Set `DueDateAllDay: true` on `CreateReminderInput`/`UpdateReminderInput` to save only `DueDate`'s calendar date (in its own location).
+
+**Subtasks:** `Reminder.ParentID` is the parent's ID for a subtask. `UpdateReminderInput.ParentID` nests (`&id`) or outdents (`&""`); Reminders allows one level and the parent must be in the same list. Uses the private ReminderKit framework.
+
+**Ambiguous IDs:** an ID prefix that matches several reminders returns `*AmbiguousIDError` (`errors.Is(err, ErrAmbiguousID)`) from `Reminder`; mutating methods return `ErrNotFound` rather than act on a guess.
 
 ### Priority Values
 
