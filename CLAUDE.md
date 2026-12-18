@@ -41,8 +41,10 @@ go-eventkit/
 ├── dateparser/                  # Public: Natural language date parsing (shared by cal + rem CLIs)
 │   ├── dateparser.go            # ParseDate, ParseDateRelativeTo, options, all parse functions
 │   ├── format.go                # FormatDuration, FormatTimeRange, ParseAlertDuration
+│   ├── time_bounds.go           # StartOfDay, EndOfDayIfMidnight
 │   ├── dateparser_test.go       # 35 test functions (keywords, relative, weekday, tz, DST, etc.)
-│   └── format_test.go           # Format/duration test suite
+│   ├── format_test.go           # Format/duration test suite
+│   └── time_bounds_test.go      # Day-boundary helper tests
 ├── scripts/                     # Integration tests (require real EventKit)
 │   ├── integration.go           # 35 calendar integration tests (incl. WatchChanges tests 32-35)
 │   ├── integration_reminders.go # 34 reminder integration tests (incl. WatchChanges tests 31-34)

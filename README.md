@@ -266,6 +266,8 @@ import "github.com/BRO3886/go-eventkit/dateparser"
 | `FormatDuration(start, end, allDay) string` | Human-readable duration ("1h 30m", "All Day") |
 | `FormatTimeRange(start, end, allDay) string` | Human-readable time range for display |
 | `ParseAlertDuration(s) (time.Duration, error)` | Parse "15m", "1h", "1d" into duration |
+| `StartOfDay(t) time.Time` | `t` at 00:00:00 in its own location |
+| `EndOfDayIfMidnight(t) time.Time` | Bump a midnight `t` to 23:59:59 so a bare end date covers the whole day |
 
 **Options:** `WithDefaultHour(h)` (bare date hour, default 0), `WithSmartTimeRollover()` (past times → tomorrow), `WithEOWSkipToday()` (eow on Friday → next Friday)
 
