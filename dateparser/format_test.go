@@ -82,6 +82,44 @@ func TestFormatTimeRange(t *testing.T) {
 	}
 }
 
+// TestParseAlertDuration_Overflow checks that values too large for a
+// time.Duration are rejected, and that the largest one that fits still parses.
+func TestParseAlertDuration_Overflow(t *testing.T) {
+	overflowing := []string{
+		"153722868m",             // first minute count past the limit
+		"2562048h",               // first hour count past the limit
+		"106752d",                // first day count past the limit
+		"153722867280912932m",    // wraps to a small positive duration (1m52s)
+		"99999999999999999d",     // wraps to a negative duration
+		"999999999999999999999d", // does not fit in an int
+	}
+	for _, in := range overflowing {
+		t.Run(in, func(t *testing.T) {
+			if got, err := ParseAlertDuration(in); err == nil {
+				t.Errorf("ParseAlertDuration(%q) = %v, want an overflow error", in, got)
+			}
+		})
+	}
+
+	largest := map[string]time.Duration{
+		"153722867m": 153722867 * time.Minute,
+		"2562047h":   2562047 * time.Hour,
+		"106751d":    106751 * 24 * time.Hour,
+		"0m":         0,
+	}
+	for in, want := range largest {
+		t.Run(in, func(t *testing.T) {
+			got, err := ParseAlertDuration(in)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != want {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestParseAlertDuration(t *testing.T) {
 	tests := []struct {
 		input   string
